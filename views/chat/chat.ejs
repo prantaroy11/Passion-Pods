@@ -1,0 +1,142 @@
+<% layout('layouts/boilerplate') %>
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" />
+<script src="https://cdn.jsdelivr.net/npm/crypto-js@4.1.1/crypto-js.min.js"></script>
+
+<style>
+  #chat-container {
+    max-width: 600px;
+    margin: 2rem auto;
+    border: 1px solid #ddd;
+    border-radius: 12px;
+    padding: 1rem;
+    background-color: #f8f9fa;
+    display: flex;
+    flex-direction: column;
+    height: 500px;
+  }
+
+  #messages {
+    flex: 1;
+    overflow-y: auto;
+    margin-bottom: 1rem;
+  }
+
+  .message {
+    padding: 10px 15px;
+    border-radius: 20px;
+    margin-bottom: 8px;
+    max-width: 70%;
+    word-wrap: break-word;
+  }
+
+  .sent {
+    background-color: #d1e7dd;
+    align-self: flex-end;
+    text-align: right;
+  }
+
+  .received {
+    background-color: #f8d7da;
+    align-self: flex-start;
+    text-align: left;
+  }
+
+  #input-container {
+    display: flex;
+    gap: 0.5rem;
+  }
+
+  #messageInput {
+    flex: 1;
+  }
+</style>
+
+<div id="chat-container">
+  <div id="messages">
+    <% for (let msg of messages) { %>
+      <div class="message <%= msg.from.toString() === currentUserId.toString() ? 'sent' : 'received' %>">
+        <%= msg.text %> <!-- Decrypted message directly here -->
+      </div>
+    <% } %>
+  </div>
+  
+  <div id="input-container">
+    <input id="messageInput" type="text" class="form-control" placeholder="Type a message..." />
+    <button id="sendBtn" class="btn btn-primary">Send</button>
+  </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+  const socket = io();
+  const currentUserId = "<%= currentUserId %>";
+  const chatPartnerId = "<%= chatPartnerId %>";
+  const key = "aaa";
+  const messagesDiv = document.getElementById('messages');
+  const messageInput = document.getElementById('messageInput');
+  const sendBtn = document.getElementById('sendBtn');
+
+  // Shared auto-generated encryption key
+  const derivedKey = `${[currentUserId, chatPartnerId].sort().join("_")}_secretkey`;
+
+  socket.emit("register", { userId: currentUserId });
+
+  socket.on("chatMessage", (data) => {
+    const isFromCurrentUser = data.from === currentUserId;
+    // addMessage(data.text, isFromCurrentUser);
+  });
+
+  const addMessage = (cipherText, isSentByCurrentUser) => {
+    // Decrypt the message before displaying it
+    const plainText = decryptMessage(cipherText, derivedKey);
+    console.log(plainText);
+    const msgDiv = document.createElement("div");
+    msgDiv.classList.add("message", isSentByCurrentUser ? "sent" : "received");
+    msgDiv.textContent = plainText;  // Decrypted message here
+    messagesDiv.appendChild(msgDiv);
+    messagesDiv.scrollTop = messagesDiv.scrollHeight;
+  };
+
+  const showMessage = (msg) => {
+    const msgDiv = document.createElement("div");
+    // console.log(msg);
+    const isSentByCurrentUser = true;
+    msgDiv.classList.add("message", isSentByCurrentUser ? "sent" : "received");
+    msgDiv.textContent = msg; 
+    messagesDiv.appendChild(msgDiv);
+    messagesDiv.scrollTop = messagesDiv.scrollHeight;
+  };
+
+  // Decrypt message function (for incoming messages)
+  const decryptMessage = (cipherText, key) => {
+    try {
+      const bytes = CryptoJS.AES.decrypt(cipherText, key);
+      return bytes.toString(CryptoJS.enc.Utf8) || "[Decryption Failed]";
+    } catch (e) {
+      console.error("Decryption error:", e);
+      return "[Invalid Cipher]";
+    }
+  };
+
+
+  sendBtn.addEventListener("click", () => {
+    const msg = messageInput.value.trim();
+    if (!msg) return;
+    // console.log(msg);
+    // Encrypt the message before sending it
+    const encryptedText = CryptoJS.AES.encrypt(msg, key).toString();
+    showMessage(msg);
+    socket.emit("chatMessage", {
+      to: chatPartnerId,
+      text: encryptedText,
+    });
+
+    messageInput.value = "";
+  });
+
+
+  messageInput.addEventListener("keypress", (e) => {
+    if (e.key === "Enter") sendBtn.click();
+  });
+</script>
